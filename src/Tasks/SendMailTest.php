@@ -10,6 +10,7 @@ use SilverStripe\Core\Convert;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Core\Kernel;
 use SilverStripe\Dev\BuildTask;
+use SilverStripe\Security\Permission;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
 
@@ -23,8 +24,25 @@ class SendMailTest extends BuildTask
 
     private static $segment = 'testemail';
 
+    /**
+     * By default test emails can only be sent to addresses at the domain of this site
+     * (and the admin email domain / allowed_recipient_domains). Set to true to allow any recipient.
+     */
+    private static $allow_any_recipient = false;
+
+    /**
+     * e.g. ['example.com'] - extra domains that can receive test emails.
+     */
+    private static $allowed_recipient_domains = [];
+
     public function run($request)
     {
+        // explicitly: only for the command line or ADMIN
+        if (! Director::is_cli() && ! Permission::check('ADMIN')) {
+            echo 'This test is only available from the command line or for ADMIN users.';
+            return;
+        }
+
         /** @var Kernel $kernel */
         $kernel = Injector::inst()->get(Kernel::class);
         $kernel->setEnvironment('dev');
@@ -69,6 +87,18 @@ Change values like this: sake dev/tasks/testemail to=a@b.com from=c@d.com subjec
         }
 
         if ($request->requestVar('from')) {
+            foreach ([$from, $to, $subject] as $headerValue) {
+                if (preg_match('/[\r\n]/', (string) $headerValue)) {
+                    echo 'Line breaks are not allowed in from, to or subject.';
+                    return;
+                }
+            }
+
+            if (! $this->recipientIsAllowed((string) $to, $adminEmail)) {
+                echo 'This recipient is not allowed. Test emails can only be sent to addresses at this site\'s own domain (or set ' . static::class . '.allow_any_recipient to true).';
+                return;
+            }
+
             if (Director::is_cli()) {
                 echo '
 ==========================
@@ -107,6 +137,36 @@ Outcome
             echo 'Silverstripe e-mail #1 sent: ' . ($outcome === false ? 'NO' : 'CHECK EMAIL TO VERIFY') . $this->newLine();
             echo 'Mail Service Provider: ' . $mailProvider::class . $this->newLine();
         }
+    }
+
+    protected function recipientIsAllowed(string $to, $adminEmail): bool
+    {
+        if ((bool) $this->config()->get('allow_any_recipient')) {
+            return true;
+        }
+
+        // one address only
+        $to = trim($to);
+        if (! filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+
+        $domain = strtolower((string) substr(strrchr($to, '@'), 1));
+        $allowed = (array) $this->config()->get('allowed_recipient_domains');
+        $host = strtolower((string) Director::host());
+        $allowed[] = (string) preg_replace('#^www\.#', '', $host);
+        if (is_string($adminEmail) && str_contains($adminEmail, '@')) {
+            $allowed[] = substr(strrchr($adminEmail, '@'), 1);
+        }
+
+        foreach ($allowed as $allowedDomain) {
+            $allowedDomain = strtolower(trim((string) $allowedDomain));
+            if ($allowedDomain !== '' && ($domain === $allowedDomain || str_ends_with($domain, '.' . $allowedDomain))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function newLine(): string
