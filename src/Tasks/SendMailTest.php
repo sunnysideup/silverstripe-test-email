@@ -48,7 +48,7 @@ class SendMailTest extends BuildTask
     public function getOptions(): array
     {
         return [
-            new InputOption('from', null, InputOption::VALUE_OPTIONAL, 'From email address'),
+            new InputOption('from', 'F', InputOption::VALUE_OPTIONAL, 'From email address'),
             new InputOption('to', 't', InputOption::VALUE_OPTIONAL, 'To email address'),
             new InputOption('subject', 's', InputOption::VALUE_OPTIONAL, 'Email subject', 'testing email'),
             new InputOption('message', 'm', InputOption::VALUE_OPTIONAL, 'Email message body', 'Message goes here'),
