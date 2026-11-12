@@ -18,6 +18,8 @@ use SilverStripe\Core\Kernel;
 use SilverStripe\Dev\BuildTask;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
+use SilverStripe\Control\Director;
+use SilverStripe\Security\Permission;
 
 /**
  * @internal
@@ -31,11 +33,22 @@ class SendMailTest extends BuildTask
 
     protected static string $commandName = 'testemail';
 
+    /**
+     * By default test emails can only be sent to addresses at the domain of this site
+     * (and the admin email domain / allowed_recipient_domains). Set to true to allow any recipient.
+     */
+    private static bool $allow_any_recipient = false;
+
+    /**
+     * e.g. ['example.com'] - extra domains that can receive test emails.
+     */
+    private static array $allowed_recipient_domains = [];
+
     #[Override]
     public function getOptions(): array
     {
         return [
-            new InputOption('from', 'f', InputOption::VALUE_OPTIONAL, 'From email address'),
+            new InputOption('from', null, InputOption::VALUE_OPTIONAL, 'From email address'),
             new InputOption('to', 't', InputOption::VALUE_OPTIONAL, 'To email address'),
             new InputOption('subject', 's', InputOption::VALUE_OPTIONAL, 'Email subject', 'testing email'),
             new InputOption('message', 'm', InputOption::VALUE_OPTIONAL, 'Email message body', 'Message goes here'),
@@ -44,6 +57,13 @@ class SendMailTest extends BuildTask
 
     protected function execute(InputInterface $input, PolyOutput $output): int
     {
+        // explicitly: only for the command line or ADMIN
+        if (! Director::is_cli() && ! Permission::check('ADMIN')) {
+            $output->writeln('This test is only available from the command line or for ADMIN users.');
+
+            return Command::FAILURE;
+        }
+
         /** @var Kernel $kernel */
         $kernel = Injector::inst()->get(Kernel::class);
         $kernel->setEnvironment('dev');
@@ -58,6 +78,20 @@ class SendMailTest extends BuildTask
         $to      = $input->getOption('to')      ?: $adminEmail;
         $subject = $input->getOption('subject') ?: 'testing email';
         $message = $input->getOption('message') ?: 'Message goes here';
+
+        foreach ([$from, $to, $subject] as $headerValue) {
+            if (preg_match('/[\r\n]/', (string) $headerValue)) {
+                $output->writeln('Line breaks are not allowed in from, to or subject.');
+
+                return Command::FAILURE;
+            }
+        }
+
+        if (! $this->recipientIsAllowed((string) $to, $adminEmail)) {
+            $output->writeln('This recipient is not allowed. Test emails can only be sent to addresses at this site\'s own domain (or set ' . static::class . '.allow_any_recipient to true).');
+
+            return Command::FAILURE;
+        }
 
         $mailProvider = Injector::inst()->get(MailerInterface::class);
 
@@ -105,5 +139,35 @@ class SendMailTest extends BuildTask
         $output->writeln('Mail Service Provider: ' . $mailProvider::class);
 
         return Command::SUCCESS;
+    }
+
+    protected function recipientIsAllowed(string $to, $adminEmail): bool
+    {
+        if ((bool) $this->config()->get('allow_any_recipient')) {
+            return true;
+        }
+
+        // one address only
+        $to = trim($to);
+        if (! filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+
+        $domain = strtolower(substr(strrchr($to, '@'), 1));
+        $allowed = (array) $this->config()->get('allowed_recipient_domains');
+        $host = strtolower((string) Director::host());
+        $allowed[] = (string) preg_replace('#^www\.#', '', $host);
+        if (is_string($adminEmail) && str_contains($adminEmail, '@')) {
+            $allowed[] = substr(strrchr($adminEmail, '@'), 1);
+        }
+
+        foreach ($allowed as $allowedDomain) {
+            $allowedDomain = strtolower(trim((string) $allowedDomain));
+            if ($allowedDomain !== '' && ($domain === $allowedDomain || str_ends_with($domain, '.' . $allowedDomain))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
