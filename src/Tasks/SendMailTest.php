@@ -88,7 +88,7 @@ class SendMailTest extends BuildTask
         }
 
         if (! $this->recipientIsAllowed((string) $to, $adminEmail)) {
-            $output->writeln('This recipient is not allowed. Test emails can only be sent to addresses at this site\'s own domain (or set ' . static::class . '.allow_any_recipient to true).');
+            $output->writeln("This recipient is not allowed. Test emails can only be sent to addresses at this site's own domain (or set " . static::class . '.allow_any_recipient to true).');
 
             return Command::FAILURE;
         }
