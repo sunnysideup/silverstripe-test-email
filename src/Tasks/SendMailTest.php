@@ -107,7 +107,7 @@ class SendMailTest extends BuildTask
 
         // Attempt 1: raw PHP mail()
         $outcome = mail((string) $to, $subject . ' raw mail', (string) $message);
-        $output->writeln('PHP mail sent: ' . ($outcome ? 'NO' : 'CHECK EMAIL TO VERIFY'));
+        $output->writeln('PHP mail sent: ' . ($outcome ? 'CHECK EMAIL TO VERIFY' : 'NO'));
 
         // Attempt 2: SilverStripe sendPlain()
         try {
@@ -116,7 +116,7 @@ class SendMailTest extends BuildTask
             $outcome = true;
         } catch (Exception $exception) {
             $outcome = false;
-            $output->writeForHtml('<div>Mail send error: <span style="color:red">' . $exception->getMessage() . '</span></div>');
+            $output->writeForHtml('<div>Mail send error: <span style="color:red">' . Convert::raw2xml($exception->getMessage()) . '</span></div>');
         }
 
         $output->writeln('Silverstripe e-mail #1 sent: ' . ($outcome === false ? 'NO' : 'CHECK EMAIL TO VERIFY'));
@@ -132,7 +132,7 @@ class SendMailTest extends BuildTask
             $outcome = true;
         } catch (TransportExceptionInterface $transportException) {
             $outcome = false;
-            $output->writeForHtml('<div>Mail send error: <span style="color:red">' . $transportException->getMessage() . '</span></div>');
+            $output->writeForHtml('<div>Mail send error: <span style="color:red">' . Convert::raw2xml($transportException->getMessage()) . '</span></div>');
         }
 
         $output->writeln('Silverstripe e-mail #2 sent: ' . ($outcome === false ? 'NO' : 'CHECK EMAIL TO VERIFY'));
