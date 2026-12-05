@@ -8,13 +8,11 @@
 [![Monthly Downloads](https://poser.pugx.org/sunnysideup/test-email/d/monthly)](https://packagist.org/packages/sunnysideup/test-email)
 
 
-## Documentation
+## TL;DR
 
+### how to use:
 
-
- * [Developer Docs](docs/en/INDEX.md)
- * [User Guide](docs/en/userguide.md)
- * [API Docs](http://docs.ssmods.com/sunnysideup/test-email/classes.xhtml)
+browse to http://forbar.com.org.nz/dev/tasks/testemail/
 
 
 ## Requirements
